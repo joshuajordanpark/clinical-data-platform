@@ -1,31 +1,23 @@
 from pathlib import Path
 import pandas as pd
 
+from src.ingestion import (
+    read_patients_csv,
+    read_raw_encounters_csv
+)
+
 PROJECT_ROOT = Path(__file__).parent.parent
 
 output_path = PROJECT_ROOT / 'data' / 'processed' / 'patients_clean.csv'
 
-# Read the patients.csv file into a DataFrame
-# patients = pd.read_csv(PROJECT_ROOT / 'data' / 'raw' / 'patients.csv',
-#                        dtype={
-#                            'ZIP': 'string',
-#                            'FIPS': 'string'
-#                        })
+raw_data_path = PROJECT_ROOT / "data" / "raw"
 
-def load_csv(filename, dtype=None):
-    return pd.read_csv(PROJECT_ROOT / 'data' / 'raw' / filename,
-                dtype=dtype)
-
-patients = load_csv(
-    "patients.csv",
-    dtype={
-        "ZIP": "string",
-        "FIPS": "string"
-    }
+patients = read_patients_csv(
+    raw_data_path / "patients.csv"
 )
 
-encounters = load_csv(
-    "encounters.csv"
+encounters = read_raw_encounters_csv(
+    raw_data_path / "encounters.csv"
 )
 
 print(encounters.shape)

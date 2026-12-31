@@ -3,8 +3,11 @@ import pandas as pd
 import pytest
 import src.load_to_sqlite as pipeline
 from sqlalchemy import create_engine, text
+from sqlalchemy.exc import IntegrityError
 
-from src.load_to_sqlite import load_tables, validate_encounter_patient_references
+from src.database import create_database_engine
+
+from src.load_to_sqlite import load_tables, validate_encounter_patient_references, identify_new_records
 
 @pytest.fixture
 def db_connection():
@@ -96,7 +99,7 @@ def test_encounter_reference_validation(db_connection, patient_references, expec
     assert result['count'] == expected_count
     assert result['severity'] == 'CRITICAL'
 
-def test_pipeline_critical_failure(tmp_path, monkeypatch, capsys):
+def test_pipeline_critical_failure(tmp_path, monkeypatch):
     # Create temporary directories
     processed_dir = tmp_path / "data" / "processed"
     processed_dir.mkdir(parents=True, exist_ok=True)
@@ -127,11 +130,42 @@ def test_pipeline_critical_failure(tmp_path, monkeypatch, capsys):
 
     monkeypatch.setattr(pipeline, "PROJECT_ROOT", tmp_path)
 
-    with pytest.raises(RuntimeError, match="Critical data validation failed"):
+    with pytest.raises(IntegrityError, match="FOREIGN KEY constraint failed"):
         pipeline.main()
 
-    captured = capsys.readouterr()    
+    database_path = warehouse_dir / "clinical.db"
 
-    assert "PIPELINE FAILED" in captured.out
-    assert "Encounter patient referential integrity" in captured.out
-    assert "1 failure(s)" in captured.out
+    assert database_path.exists()
+
+    engine = create_database_engine(
+        f"sqlite:///{database_path}"
+    )
+
+    with engine.connect() as connection:
+        patient_result = connection.execute(text("SELECT COUNT(*) FROM patients"))
+        encounter_result = connection.execute(text("SELECT COUNT(*) FROM encounters"))
+        patient_count = patient_result.scalar_one()
+        encounter_count = encounter_result.scalar_one()
+        assert patient_count == 0, "Patients table should be empty"
+        assert encounter_count == 0, "Encounters table should be empty"
+
+def test_identify_new_records():
+
+    existing_df = pd.DataFrame({
+        "Id": ["P001", "P002", "P003"],
+        "FIRST": ["John", "Jane", "Alice"]
+    })
+
+    incoming_df = pd.DataFrame({
+        "Id": ["P002", "P003", "P004", "P005"],
+        "FIRST": ["Jane", "Alice", "Michael", "Sarah"]
+    })
+
+    new_records = identify_new_records(
+        incoming_df,
+        existing_df,
+        "Id"
+    )
+
+    assert len(new_records) == 2
+    assert set(new_records["Id"]) == {"P004", "P005"}

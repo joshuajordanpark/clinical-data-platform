@@ -26,7 +26,7 @@ jobs:
       - name: Generate processed CSV files
         run: |
           mkdir -p data/processed
-          python src/profile_patients.py
+          python -m src.profile_patients
 
       - name: Run tests
         run: |
